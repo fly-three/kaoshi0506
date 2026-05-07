@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>物流订单批量导入</title>
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: #f0f2f5;
+      color: #333;
+      min-height: 100vh;
+    }
+
+    .header {
+      background: #1677ff;
+      color: #fff;
+      padding: 16px 32px;
+      font-size: 20px;
+      font-weight: 600;
+      box-shadow: 0 2px 8px rgba(0,0,0,.15);
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 32px auto;
+      padding: 0 24px;
+    }
+
+    /* 上传区域 */
+    .upload-card {
+      background: #fff;
+      border-radius: 8px;
+      padding: 40px;
+      text-align: center;
+      box-shadow: 0 1px 4px rgba(0,0,0,.08);
+      margin-bottom: 24px;
+    }
+
+    .drop-zone {
+      border: 2px dashed #d9d9d9;
+      border-radius: 8px;
+      padding: 48px 24px;
+      cursor: pointer;
+      transition: border-color .2s, background .2s;
+      position: relative;
+    }
+    .drop-zone:hover, .drop-zone.drag-over {
+      border-color: #1677ff;
+      background: #f0f7ff;
+    }
+    .drop-zone input[type=file] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+    .drop-icon {
+      font-size: 48px;
+      margin-bottom: 12px;
+    }
+    .drop-text {
+      font-size: 16px;
+      color: #666;
+    }
+    .drop-hint {
+      font-size: 13px;
+      color: #999;
+      margin-top: 8px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 20px;
+      border-radius: 6px;
+      border: none;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 500;
+      transition: opacity .15s;
+    }
+    .btn:disabled { opacity: .5; cursor: not-allowed; }
+    .btn-primary { background: #1677ff; color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: #0958d9; }
+    .btn-default { background: #fff; color: #333; border: 1px solid #d9d9d9; }
+    .btn-default:hover:not(:disabled) { border-color: #1677ff; color: #1677ff; }
+
+    /* 结果区域 */
+    .result-card {
+      background: #fff;
+      border-radius: 8px;
+      box-shadow: 0 1px 4px rgba(0,0,0,.08);
+      overflow: hidden;
+    }
+
+    .result-header {
+      padding: 16px 24px;
+      border-bottom: 1px solid #f0f0f0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .result-title {
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    .stats {
+      display: flex;
+      gap: 16px;
+      font-size: 13px;
+    }
+    .stat-item { display: flex; align-items: center; gap: 4px; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .badge-total  { background: #e6f4ff; color: #1677ff; }
+    .badge-valid  { background: #f6ffed; color: #52c41a; }
+    .badge-error  { background: #fff2f0; color: #ff4d4f; }
+
+    .template-tag {
+      font-size: 12px;
+      color: #666;
+      background: #f5f5f5;
+      padding: 3px 10px;
+      border-radius: 4px;
+    }
+
+    /* 表格 */
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    thead th {
+      background: #fafafa;
+      padding: 12px 12px;
+      text-align: left;
+      font-weight: 600;
+      color: #555;
+      border-bottom: 1px solid #f0f0f0;
+      white-space: nowrap;
+    }
+    tbody td {
+      padding: 10px 12px;
+      border-bottom: 1px solid #f5f5f5;
+      vertical-align: top;
+    }
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr:hover td { background: #fafafa; }
+    tbody tr.row-error td { background: #fff2f0; }
+    tbody tr.row-error:hover td { background: #ffe7e6; }
+
+    .error-msg {
+      color: #ff4d4f;
+      font-size: 12px;
+      margin-top: 4px;
+    }
+
+    .tag-tempzone {
+      display: inline-block;
+      padding: 1px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+    }
+    .tag-normal  { background: #e6f4ff; color: #1677ff; }
+    .tag-cold    { background: #e6fffb; color: #13c2c2; }
+    .tag-frozen  { background: #f0f5ff; color: #2f54eb; }
+
+    /* 加载 */
+    .loading-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(255,255,255,.7);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 999;
+      font-size: 16px;
+      color: #1677ff;
+      gap: 10px;
+    }
+    .spinner {
+      width: 24px; height: 24px;
+      border: 3px solid #e0e0e0;
+      border-top-color: #1677ff;
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* 错误提示 */
+    .alert {
+      padding: 12px 16px;
+      border-radius: 6px;
+      margin-bottom: 16px;
+      font-size: 14px;
+    }
+    .alert-error { background: #fff2f0; border: 1px solid #ffccc7; color: #cf1322; }
+
+    /* 导入成功提示 */
+    .success-banner {
+      background: #f6ffed;
+      border: 1px solid #b7eb8f;
+      color: #389e0d;
+      padding: 12px 16px;
+      border-radius: 6px;
+      margin-bottom: 16px;
+      font-size: 14px;
+    }
+
+    .actions {
+      padding: 16px 24px;
+      border-top: 1px solid #f0f0f0;
+      display: flex;
+      gap: 12px;
+      justify-content: flex-end;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 64px 24px;
+      color: #999;
+    }
+    .empty-icon { font-size: 48px; margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+<div id="app">
+  <div class="header">物流订单批量导入</div>
+
+  <div class="container">
+
+    <!-- 上传区域 -->
+    <div class="upload-card">
+      <div
+        class="drop-zone"
+        :class="{ 'drag-over': isDragging }"
+        @dragover.prevent="isDragging = true"
+        @dragleave.prevent="isDragging = false"
+        @drop.prevent="onDrop"
+      >
+        <input type="file" accept=".xlsx,.xls" @change="onFileChange" ref="fileInput" />
+        <div class="drop-icon">📂</div>
+        <div class="drop-text">点击选择文件，或将 Excel 文件拖拽到此处</div>
+        <div class="drop-hint">支持 .xlsx / .xls 格式，最大 10MB</div>
+        <div v-if="selectedFile" style="margin-top:12px;color:#1677ff;font-size:14px;">
+          已选择：{{ selectedFile.name }}（{{ formatSize(selectedFile.size) }}）
+        </div>
+      </div>
+
+      <div style="margin-top:20px;display:flex;gap:12px;justify-content:center;">
+        <button class="btn btn-primary" :disabled="!selectedFile || loading" @click="uploadFile">
+          <span>解析文件</span>
+        </button>
+        <button class="btn btn-default" :disabled="loading" @click="reset">重置</button>
+      </div>
+    </div>
+
+    <!-- 错误提示 -->
+    <div v-if="errorMsg" class="alert alert-error">{{ errorMsg }}</div>
+
+    <!-- 导入成功 -->
+    <div v-if="importSuccess" class="success-banner">
+      ✅ 导入成功！共导入 {{ result.validCount }} 条有效订单。
+    </div>
+
+    <!-- 解析结果 -->
+    <div v-if="result" class="result-card">
+      <div class="result-header">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+          <span class="result-title">解析结果</span>
+          <span class="template-tag">{{ result.templateType }}</span>
+        </div>
+        <div class="stats">
+          <div class="stat-item">共 <span class="badge badge-total">{{ result.totalCount }}</span> 行</div>
+          <div class="stat-item">有效 <span class="badge badge-valid">{{ result.validCount }}</span></div>
+          <div class="stat-item" v-if="result.errorCount > 0">
+            错误 <span class="badge badge-error">{{ result.errorCount }}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>外部编码</th>
+              <th>发件人</th>
+              <th>发件电话</th>
+              <th>发件地址</th>
+              <th>收件人</th>
+              <th>收件电话</th>
+              <th>收件地址</th>
+              <th>重量(kg)</th>
+              <th>件数</th>
+              <th>温层</th>
+              <th>备注</th>
+              <th>状态</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="row in result.rows"
+              :key="row.rowIndex"
+              :class="{ 'row-error': row.hasError }"
+            >
+              <td>{{ row.rowIndex }}</td>
+              <td>{{ row.externalCode || '—' }}</td>
+              <td>{{ row.senderName }}</td>
+              <td>{{ row.senderPhone }}</td>
+              <td>{{ row.senderAddress }}</td>
+              <td>{{ row.receiverName }}</td>
+              <td>{{ row.receiverPhone }}</td>
+              <td>{{ row.receiverAddress }}</td>
+              <td>{{ row.weight }}</td>
+              <td>{{ row.quantity }}</td>
+              <td>
+                <span v-if="row.tempZone" :class="tempZoneClass(row.tempZone)" class="tag-tempzone">
+                  {{ row.tempZone }}
+                </span>
+              </td>
+              <td>{{ row.remark || '—' }}</td>
+              <td>
+                <span v-if="row.hasError" style="color:#ff4d4f;font-size:12px;">
+                  ❌ {{ row.errorMessage }}
+                </span>
+                <span v-else style="color:#52c41a;font-size:12px;">✅ 正常</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="actions">
+        <button class="btn btn-default" @click="reset">重新上传</button>
+        <button
+          class="btn btn-primary"
+          :disabled="result.validCount === 0 || importSuccess"
+          @click="confirmImport"
+        >
+          确认导入（{{ result.validCount }} 条有效）
+        </button>
+      </div>
+    </div>
+
+    <!-- 空状态 -->
+    <div v-if="!result && !loading" class="result-card">
+      <div class="empty-state">
+        <div class="empty-icon">📋</div>
+        <div>上传 Excel 文件后，解析结果将在此展示</div>
+        <div style="margin-top:8px;font-size:12px;">支持标准格式、电商格式、英文表头、分组表头、多Sheet等多种模板</div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- 加载遮罩 -->
+  <div v-if="loading" class="loading-overlay">
+    <div class="spinner"></div>
+    <span>正在解析文件...</span>
+  </div>
+</div>
+
+<script>
+const { createApp, ref } = Vue;
+
+createApp({
+  setup() {
+    const fileInput = ref(null);
+    const selectedFile = ref(null);
+    const isDragging = ref(false);
+    const loading = ref(false);
+    const result = ref(null);
+    const errorMsg = ref('');
+    const importSuccess = ref(false);
+
+    function onFileChange(e) {
+      const file = e.target.files[0];
+      if (file) selectFile(file);
+    }
+
+    function onDrop(e) {
+      isDragging.value = false;
+      const file = e.dataTransfer.files[0];
+      if (file) selectFile(file);
+    }
+
+    function selectFile(file) {
+      errorMsg.value = '';
+      result.value = null;
+      importSuccess.value = false;
+      selectedFile.value = file;
+    }
+
+    async function uploadFile() {
+      if (!selectedFile.value) return;
+      loading.value = true;
+      errorMsg.value = '';
+      result.value = null;
+      importSuccess.value = false;
+
+      const formData = new FormData();
+      formData.append('file', selectedFile.value);
+
+      try {
+        const res = await fetch('/api/orders/parse', {
+          method: 'POST',
+          body: formData,
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          errorMsg.value = data.error || '解析失败，请检查文件格式';
+        } else {
+          result.value = data;
+        }
+      } catch (err) {
+        errorMsg.value = '网络错误，请检查服务是否启动：' + err.message;
+      } finally {
+        loading.value = false;
+      }
+    }
+
+    function confirmImport() {
+      // 实际项目中此处调用后端保存接口
+      importSuccess.value = true;
+    }
+
+    function reset() {
+      selectedFile.value = null;
+      result.value = null;
+      errorMsg.value = '';
+      importSuccess.value = false;
+      if (fileInput.value) fileInput.value.value = '';
+    }
+
+    function formatSize(bytes) {
+      if (bytes < 1024) return bytes + ' B';
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+      return (bytes / 1024 / 1024).toFixed(1) + ' MB';
+    }
+
+    function tempZoneClass(zone) {
+      if (zone === '常温') return 'tag-normal';
+      if (zone === '冷藏') return 'tag-cold';
+      if (zone === '冷冻') return 'tag-frozen';
+      return '';
+    }
+
+    return {
+      fileInput, selectedFile, isDragging, loading,
+      result, errorMsg, importSuccess,
+      onFileChange, onDrop, uploadFile, confirmImport, reset,
+      formatSize, tempZoneClass,
+    };
+  }
+}).mount('#app');
+</script>
+</body>
+</html>
